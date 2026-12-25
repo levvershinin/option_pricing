@@ -1,11 +1,11 @@
 # StudySandbox
 
-Two small Python scripts for learning Monte Carlo simulation in finance. The first draws random Brownian motion paths. The second turns such paths into stock prices and uses them to price European and barrier options.
+Two small Python scripts for learning Monte Carlo simulation in finance. The first draws random Brownian motion paths. The second turns such paths into stock prices and uses them to price European, barrier and Asian options.
 
 | File | What it does | Output |
 |---|---|---|
 | `BM_Simulation.py` | Simulates Brownian motion on $[0, 1]$ with three different step sizes | A chart with three paths |
-| `Barrier_Option_Pricing.py` | Prices European and barrier options by Monte Carlo | Four prices in the console |
+| `Option_Pricing_Exotic.py` | Prices European, barrier and Asian options by Monte Carlo | Six prices in the console |
 
 The simulation uses only Python's standard library (`random`, `math`, `statistics`), with no NumPy, so every step is visible in the code.
 
@@ -23,10 +23,10 @@ Both scripts import `matplotlib`, so the pricing script needs it too, even thoug
 
 ```bash
 python BM_Simulation.py
-python Barrier_Option_Pricing.py
+python Option_Pricing_Exotic.py
 ```
 
-The first opens a chart window. The second prints four prices and takes several seconds, because it simulates 20,000 full price paths.
+The first opens a chart window. The second prints six prices and takes roughly 15 seconds, because it simulates 40,000 full price paths.
 
 ---
 
@@ -65,7 +65,9 @@ A smaller `dt` shows more fine detail, so the line looks more jagged. The three 
 
 ---
 
-## 2. `Barrier_Option_Pricing.py`
+## 2. `Option_Pricing_Exotic.py`
+
+This file prices all three option types. European and barrier options are explained here, Asian options in section 3.
 
 ### Idea
 
@@ -107,7 +109,7 @@ This is why the European option needs only one random number per simulation, whi
 **`trajectories(r, x, sigma, T, option='european', N=500)`** simulates the stock price.
 
 - `option='european'` returns one number, the final price $S_T$.
-- `option='barrier'` returns `(t_grid, S)`, the time points and the full path with `N` steps.
+- `option='barrier'` or `option='asian'` returns `(t_grid, S)`, the time points and the full path with `N` steps. Both do exactly the same thing.
 
 **`european(K, T, r, sigma, x, type='call', M=10000)`** returns the price of a European call or put.
 
@@ -118,18 +120,21 @@ This is why the European option needs only one random number per simulation, whi
 | $B \ge S_0$ | Up-and-in | Up-and-out |
 | $B < S_0$ | Down-and-in | Down-and-out |
 
+**`asian(T, r, sigma, x, type='call', strike='avg_price', K=0, M=10000)`** returns the price of an Asian call or put. See section 3.
+
 ### Parameters
 
 | Name | Meaning | Value in the script |
 |---|---|---|
 | `x` | Stock price today, $S_0$ | 100 |
-| `K` | Strike price | 80 (calls), 120 (puts) |
+| `K` | Strike price | 80 (European and barrier calls), 120 (European and barrier puts), 100 (Asian call) |
 | `B` | Barrier level | 85 (down-and-out), 115 (up-and-in) |
 | `T` | Time to maturity in years | 0.5 |
 | `r` | Risk-free rate per year, continuously compounded | 0.02 |
 | `sigma` | Volatility per year | 0.2 |
 | `type` | `'call'` or `'put'` | |
 | `barrier` | `'in'` or `'out'` | |
+| `strike` | `'avg_price'` or `'avg_strike'`, Asian options only | |
 | `M` | Number of simulations | 10,000 |
 | `N` | Time steps per path | 500 |
 
@@ -142,9 +147,11 @@ Price of European Call: 21.2950
 Price of European Put: 19.5583
 Price of Barrier Down-and-Out Call: 19.6559
 Price of Barrier Up-and-In Put: 2.0377
+Price of Asian Call (average price): 3.5414
+Price of Asian Put (average strike): 3.0061
 ```
 
-Compared with exact formulas. These reference values were calculated separately and are not part of the script:
+European and barrier prices compared with exact formulas. These reference values were calculated separately and are not part of the script:
 
 | Option | Script | Exact price | Typical random error (1 standard error) |
 |---|---|---|---|
@@ -163,5 +170,55 @@ The script checks the barrier at only 500 points per path. If the price crosses 
 
 - **Knock-in** options come out too cheap, because some paths that should have been activated were not.
 - **Knock-out** options come out too expensive, because some paths that should have been cancelled were not.
+
+---
+
+## 3. Asian options in `Option_Pricing_Exotic.py`
+
+### Idea
+
+An **Asian option** depends on the average stock price over the option's life, not only on the final price. The script uses the arithmetic average of all points on the path, including today's price:
+
+$$
+A = \frac{1}{N+1} \sum_{i=0}^{N} S_{t_i}
+$$
+
+There are two versions, chosen with the `strike` argument:
+
+| `strike` | What the average replaces | Call payoff | Put payoff |
+|---|---|---|---|
+| `'avg_price'` | The final price | $\max(A - K, 0)$ | $\max(K - A, 0)$ |
+| `'avg_strike'` | The strike | $\max(S_T - A, 0)$ | $\max(A - S_T, 0)$ |
+
+Example: the stock is observed at 90, 100, 110 and 120, so the average is 105. With $K = 100$, a European call pays $120 - 100 = 20$. The average-price call pays only $105 - 100 = 5$. The average-strike call pays $120 - 105 = 15$.
+
+### Why the average-price option is cheaper
+
+An average moves less than the final price, because high and low values partly cancel out. Less movement means a cheaper option. With $K = 100$ and the other inputs unchanged, a European call costs about 6.12 and the average-price call about 3.49.
+
+### Function
+
+**`asian(T, r, sigma, x, type='call', strike='avg_price', K=0, M=10000)`** returns the price of an Asian call or put.
+
+- For `'avg_price'`, always pass `K`. The default of 0 is only a placeholder.
+- For `'avg_strike'`, `K` is not used, so you can leave it out.
+- The argument order differs from `european()` and `barrier()`: here `K` comes near the end.
+
+The other parameters are the same as in section 2.
+
+### Results
+
+The two Asian prices from the output in section 2, compared with reference prices:
+
+| Option | Script | Reference price | Typical random error (1 standard error) |
+|---|---|---|---|
+| Average-price call, $K = 100$ | 3.5414 | 3.486 | 0.05 |
+| Average-strike put | 3.0061 | 3.000 | 0.04 |
+
+An arithmetic average has no simple exact formula like Black-Scholes. The reference prices come from a separate, more precise simulation with 300,000 paths, which is not part of the script.
+
+Both results are within about one standard error of the reference, so the differences are ordinary random noise. The time grid is not a problem here, unlike for barrier options: missing a short move between two points hardly changes an average of 501 prices.
+
+---
 
 These scripts are for study, not for real trading decisions.
