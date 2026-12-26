@@ -58,6 +58,8 @@ The script calls it for each step size in `delta` and draws all three paths on o
 
 ### How to read the chart
 
+![Three simulated Brownian motion paths with step sizes 0.05, 0.01 and 0.002](images/brownian_motion.png)
+
 A smaller `dt` shows more fine detail, so the line looks more jagged. The three lines are three separate random paths, not one path drawn at three resolutions, so they are not expected to lie on top of each other.
 
 ### What to change
@@ -289,6 +291,8 @@ With the inputs below, this happens on about 5% of paths.
 | `N` | Time steps per path | 500 |
 
 ### How to read the chart
+
+![One simulated stock price path under the Heston model](images/heston_price_path.png)
 
 The chart shows one price path. The dashed line marks the starting price of 100. With seed 123 the price ends near 113, after moving between about 88 and 138.
 
