@@ -1,13 +1,14 @@
 # StudySandbox
 
-Two small Python scripts for learning Monte Carlo simulation in finance. The first draws random Brownian motion paths. The second turns such paths into stock prices and uses them to price European, barrier and Asian options.
+Three small Python scripts for learning Monte Carlo simulation in finance. The first draws random Brownian motion paths. The second turns such paths into stock prices and uses them to price European, barrier and Asian options. The third simulates a stock price whose volatility is itself random (the Heston model).
 
 | File | What it does | Output |
 |---|---|---|
 | `BM_Simulation.py` | Simulates Brownian motion on $[0, 1]$ with three different step sizes | A chart with three paths |
 | `Option_Pricing_Exotic.py` | Prices European, barrier and Asian options by Monte Carlo | Six prices in the console |
+| `Heston_Model.py` | Simulates a stock price under the Heston model | A chart with one price path |
 
-The simulation uses only Python's standard library (`random`, `math`, `statistics`), with no NumPy, so every step is visible in the code.
+The simulations use only Python's standard library (`random`, `math`, `statistics`), with no NumPy, so every step is visible in the code.
 
 ## Setup
 
@@ -17,16 +18,17 @@ You need Python 3.6 or newer and `matplotlib`:
 pip install matplotlib
 ```
 
-Both scripts import `matplotlib`, so the pricing script needs it too, even though its chart is commented out.
+All three scripts import `matplotlib`, so the pricing script needs it too, even though its chart is commented out.
 
 ## How to run
 
 ```bash
 python BM_Simulation.py
 python Option_Pricing_Exotic.py
+python Heston_Model.py
 ```
 
-The first opens a chart window. The second prints six prices and takes roughly 15 seconds, because it simulates 40,000 full price paths.
+The first opens a chart window. The second prints six prices and takes roughly 15 seconds, because it simulates 40,000 full price paths. The third opens a chart window.
 
 ---
 
@@ -218,6 +220,83 @@ The two Asian prices from the output in section 2, compared with reference price
 An arithmetic average has no simple exact formula like Black-Scholes. The reference prices come from a separate, more precise simulation with 300,000 paths, which is not part of the script.
 
 Both results are within about one standard error of the reference, so the differences are ordinary random noise. The time grid is not a problem here, unlike for barrier options: missing a short move between two points hardly changes an average of 501 prices.
+
+---
+
+## 4. `Heston_Model.py`
+
+### Idea
+
+In section 2 the volatility $\sigma$ is one fixed number. Real markets have calm and nervous periods. The Heston model captures this by making the variance $v_t$ random too:
+
+$$
+dS_t = r S_t\, dt + \sqrt{v_t}\, S_t\, dW_t^{(1)}
+$$
+
+$$
+dv_t = \kappa (\theta - v_t)\, dt + \sigma_2 \sqrt{v_t}\, dW_t^{(2)}
+$$
+
+Variance is volatility squared, so $v_t = 0.09$ means a volatility of $\sqrt{0.09} = 30\%$ per year.
+
+Two features make the model realistic:
+
+- **Mean reversion.** The term $\kappa(\theta - v_t)$ pulls the variance back to its long-term level $\theta$. If $v_t$ is above $\theta$, the pull is down. If it is below, the pull is up.
+- **Correlation.** The two Brownian motions have correlation $\rho$. With $\rho < 0$, volatility tends to rise when the price falls, as it usually does in stock markets.
+
+### What the code does
+
+There is no simple direct formula for the Heston price path, so the script uses the **Euler scheme**: it splits time into small steps $\Delta t = T/N$ and updates price and variance one step at a time.
+
+First it creates two correlated random numbers from two independent ones, $Z_1$ and $\varepsilon$:
+
+$$
+Z_2 = \rho Z_1 + \sqrt{1 - \rho^2}\, \varepsilon, \qquad Z_1, \varepsilon \sim \mathcal{N}(0, 1)
+$$
+
+Then it makes the step, with $v_i^+ = \max(v_i, 0)$:
+
+$$
+S_{i+1} = S_i + r S_i \Delta t + \sqrt{v_i^+}\, S_i \sqrt{\Delta t}\, Z_1
+$$
+
+$$
+v_{i+1} = v_i + \kappa(\theta - v_i)\Delta t + \sigma_2 \sqrt{v_i^+}\, \sqrt{\Delta t}\, Z_2
+$$
+
+### Why `max(v, 0)` is needed
+
+In the exact model the variance cannot be negative. The Euler scheme moves in jumps, so it can step slightly below zero, and the square root of a negative number would break the simulation. The code uses 0 inside the square root in that case, and mean reversion then pulls the variance back up.
+
+With the inputs below, this happens on about 5% of paths.
+
+### Function
+
+**`trajectories_heston(S_0, v_0, r, theta, kappa, rho, sigma_2, T, N=500)`** returns `(S, v, t_grid)`: the price path, the variance path and the time points. Here the time points come last, while `trajectories()` in section 2 returns them first.
+
+### Parameters
+
+| Name | Meaning | Value in the script |
+|---|---|---|
+| `S_0` | Stock price today | 100 |
+| `v_0` | Variance today | 0.09 (volatility 30%) |
+| `r` | Risk-free rate per year | 0.02 |
+| `theta` | Long-term variance, $\theta$ | 0.09 (volatility 30%) |
+| `kappa` | Speed of return to $\theta$ | 1 |
+| `rho` | Correlation between price and variance moves | -0.6 |
+| `sigma_2` | Volatility of variance ("vol of vol") | 0.4 |
+| `T` | Length of the simulation in years | 1 |
+| `N` | Time steps per path | 500 |
+
+### How to read the chart
+
+The chart shows one price path. The dashed line marks the starting price of 100. With seed 123 the price ends near 113, after moving between about 88 and 138.
+
+### What to change
+
+- `sigma_2 = 0`: the variance stays at 0.09, because `v_0` equals `theta`. The model becomes ordinary geometric Brownian motion with 30% volatility.
+- `rho`: with a more negative value, large price drops become more likely than equally large rises.
+- `kappa`: a larger value keeps the variance closer to `theta`.
 
 ---
 

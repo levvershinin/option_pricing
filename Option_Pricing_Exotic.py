@@ -6,7 +6,7 @@ import statistics
 random.seed(123) # Set seed for reproductability of results
 
 
-# Simulate price trajectories
+# Simulate price trajectories using direct formula
 
 def trajectories(r, x, sigma, T, option='european', N=500):
 
