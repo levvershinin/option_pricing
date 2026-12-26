@@ -292,12 +292,6 @@ With the inputs below, this happens on about 5% of paths.
 
 The chart shows one price path. The dashed line marks the starting price of 100. With seed 123 the price ends near 113, after moving between about 88 and 138.
 
-### What to change
-
-- `sigma_2 = 0`: the variance stays at 0.09, because `v_0` equals `theta`. The model becomes ordinary geometric Brownian motion with 30% volatility.
-- `rho`: with a more negative value, large price drops become more likely than equally large rises.
-- `kappa`: a larger value keeps the variance closer to `theta`.
-
 ---
 
 These scripts are for study, not for real trading decisions.

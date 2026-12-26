@@ -9,9 +9,9 @@ random.seed(123) # Set seed for reproductability of results
 def trajectories_heston(S_0, v_0, r, theta, kappa, rho, sigma_2, T, N=500):
     """
     S_0     - starting price
-    v_0     - starting dispersion
+    v_0     - starting variance
     r       - risk-free rate
-    sigma_2 - volatility of dispersion
+    sigma_2 - volatility of variance
     theta   - long-term average level
     kappa   - speed of return to long-term average
     rho     - correlation of BM
