@@ -6,7 +6,7 @@ Three small Python scripts for learning Monte Carlo simulation in finance. The f
 |---|---|---|
 | `BM_Simulation.py` | Simulates Brownian motion on $[0, 1]$ with three different step sizes | A chart with three paths |
 | `Option_Pricing_Exotic.py` | Prices European, barrier and Asian options by Monte Carlo | Six prices in the console |
-| `Heston_Model.py` | Simulates a stock price under the Heston model | A chart with one price path |
+| `Heston_Model.py` | Simulates a stock price under the Heston model with two methods | A chart comparing the two methods |
 
 The simulations use only Python's standard library (`random`, `math`, `statistics`), with no NumPy, so every step is visible in the code.
 
@@ -248,33 +248,69 @@ Two features make the model realistic:
 
 ### What the code does
 
-There is no simple direct formula for the Heston price path, so the script uses the **Euler scheme**: it splits time into small steps $\Delta t = T/N$ and updates price and variance one step at a time.
+There is no simple direct formula for the Heston price path, so the script splits time into small steps $\Delta t = T/N$ and updates price and variance one step at a time. It does this with two methods and compares them.
 
-First it creates two correlated random numbers from two independent ones, $Z_1$ and $\varepsilon$:
-
-$$
-Z_2 = \rho Z_1 + \sqrt{1 - \rho^2}\, \varepsilon, \qquad Z_1, \varepsilon \sim \mathcal{N}(0, 1)
-$$
-
-Then it makes the step, with $v_i^+ = \max(v_i, 0)$:
+Both methods use the same random numbers. `bm_simulation` creates two independent ones, $Z^v$ and $Z^{\perp}$, and mixes them into a third that has correlation $\rho$ with $Z^v$:
 
 $$
-S_{i+1} = S_i + r S_i \Delta t + \sqrt{v_i^+}\, S_i \sqrt{\Delta t}\, Z_1
+Z^S = \rho Z^v + \sqrt{1 - \rho^2}\, Z^{\perp}, \qquad Z^v, Z^{\perp} \sim \mathcal{N}(0, 1)
+$$
+
+Because the random numbers are shared, any gap between the two price paths comes from the method, not from luck.
+
+In the formulas below, $v^+ = \max(v, 0)$.
+
+### Method 1: Euler with partial truncation
+
+The simplest approach. Every step uses the values from the start of the step:
+
+$$
+v_{i+1} = v_i + \kappa(\theta - v_i)\Delta t + \sigma_2 \sqrt{v_i^+ \Delta t}\, Z_i^v
 $$
 
 $$
-v_{i+1} = v_i + \kappa(\theta - v_i)\Delta t + \sigma_2 \sqrt{v_i^+}\, \sqrt{\Delta t}\, Z_2
+S_{i+1} = S_i + r S_i \Delta t + S_i \sqrt{v_i^+ \Delta t}\, Z_i^S
 $$
+
+"Partial" means that negative variance is replaced by 0 only under the square root, not in the mean-reversion term.
+
+### Method 2: full truncation and trapezoidal rule
+
+Here negative variance is replaced by 0 in both places:
+
+$$
+v_{i+1} = v_i + \kappa(\theta - v_i^+)\Delta t + \sigma_2 \sqrt{v_i^+ \Delta t}\, Z_i^v
+$$
+
+The price step uses the average variance over the step, not only its starting value. This is the trapezoidal rule:
+
+$$
+\bar{v}_i = \frac{v_i^+ + v_{i+1}^+}{2}
+$$
+
+$$
+S_{i+1} = S_i \exp\left( \left( r - \frac{\bar{v}_i}{2} \right)\Delta t + \frac{\rho}{\sigma_2}\left( v_{i+1}^+ - v_i^+ - \kappa(\theta - \bar{v}_i)\Delta t \right) + \sqrt{(1 - \rho^2)\, \bar{v}_i \Delta t}\, Z_i^{\perp} \right)
+$$
+
+The term with $\rho / \sigma_2$ is the part of the price move that comes from the variance move. The new variance is already known at this point, so the code takes this part directly from it. Only the independent part still needs its own random number, $Z^{\perp}$.
+
+The exponential also guarantees that the price stays positive.
 
 ### Why `max(v, 0)` is needed
 
-In the exact model the variance cannot be negative. The Euler scheme moves in jumps, so it can step slightly below zero, and the square root of a negative number would break the simulation. The code uses 0 inside the square root in that case, and mean reversion then pulls the variance back up.
+In the exact model the variance cannot be negative. Both methods move in jumps, so they can step slightly below zero, and the square root of a negative number would break the simulation. Mean reversion then pulls the variance back up.
 
-With the inputs below, this happens on about 5% of paths.
+With the inputs below, this happens on about 5% of paths. On all other paths both methods produce exactly the same variance, and only the price step differs.
 
-### Function
+### Functions
 
-**`trajectories_heston(S_0, v_0, r, theta, kappa, rho, sigma_2, T, N=500)`** returns `(S, v, t_grid)`: the price path, the variance path and the time points. Here the time points come last, while `trajectories()` in section 2 returns them first.
+**`bm_simulation(rho, T, N=500)`** returns `(Z_s, Z_v, Z_indep)`, the three lists of random numbers.
+
+**`trajectories_heston_parteuler(S_0, v_0, r, theta, kappa, sigma_2, Z_v, Z_s, T, N=500)`** runs method 1.
+
+**`trajectories_heston_fulleuler(S_0, v_0, r, theta, kappa, rho, sigma_2, Z_v, Z_indep, T, N=500)`** runs method 2.
+
+Both simulation functions return `(S, v, t_grid)`: the price path, the variance path and the time points. If you change `N`, pass the same value to all three functions.
 
 ### Parameters
 
@@ -286,15 +322,31 @@ With the inputs below, this happens on about 5% of paths.
 | `theta` | Long-term variance, $\theta$ | 0.09 (volatility 30%) |
 | `kappa` | Speed of return to $\theta$ | 1 |
 | `rho` | Correlation between price and variance moves | -0.6 |
-| `sigma_2` | Volatility of variance ("vol of vol") | 0.4 |
+| `sigma_2` | Volatility of variance ("vol of vol"). Method 2 divides by it, so it cannot be 0 | 0.4 |
 | `T` | Length of the simulation in years | 1 |
 | `N` | Time steps per path | 500 |
 
 ### How to read the chart
 
-![One simulated stock price path under the Heston model](images/heston_price_path.png)
+![Heston price path simulated with two methods, and the difference between them](images/heston_price_path.png)
 
-The chart shows one price path. The dashed line marks the starting price of 100. With seed 123 the price ends near 113, after moving between about 88 and 138.
+**Top:** the same price path from both methods. The lines lie almost on top of each other. The dotted line marks the starting price of 100. With seed 123 the price falls to about 73 and ends near 135.
+
+**Bottom:** method 2 minus method 1. On this path the gap never exceeds 0.22, which is about 0.2% of the price.
+
+The bottom panel shows how far the methods are from each other, not which one is closer to the truth.
+
+### Which method is more accurate
+
+To answer that, both were compared with a much finer simulation (8,000 steps, 60,000 paths). This check was done separately and is not part of the script:
+
+| Steps per path, `N` | Average error of the final price, method 1 | Method 2 |
+|---|---|---|
+| 20 | 2.57 | 2.42 |
+| 100 | 1.12 | 1.06 |
+| 500 | 0.49 | 0.47 |
+
+Method 2 is slightly better, by about 5%. Using more steps helps far more than changing the method. A likely reason is that both methods simulate the variance in almost the same way and differ only in the price step.
 
 ---
 
