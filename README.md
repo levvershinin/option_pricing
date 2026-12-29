@@ -1,12 +1,13 @@
 # StudySandbox
 
-Three small Python scripts for learning Monte Carlo simulation in finance. The first draws random Brownian motion paths. The second turns such paths into stock prices and uses them to price European, barrier and Asian options. The third simulates a stock price whose volatility is itself random (the Heston model).
+Four small Python scripts for learning Monte Carlo simulation in finance. The first draws random Brownian motion paths. The second turns such paths into stock prices and uses them to price European, barrier and Asian options. The third simulates a stock price whose volatility is itself random (the Heston model). The fourth prices European options under that model.
 
 | File | What it does | Output |
 |---|---|---|
 | `BM_Simulation.py` | Simulates Brownian motion on $[0, 1]$ with three different step sizes | A chart with three paths |
 | `Option_Pricing_Exotic.py` | Prices European, barrier and Asian options by Monte Carlo | Six prices in the console |
 | `Heston_Model.py` | Simulates a stock price under the Heston model with two methods | A chart comparing the two methods |
+| `Option_pricing_Heston.py` | Prices European options under the Heston model by Monte Carlo | Two prices in the console |
 
 The simulations use only Python's standard library (`random`, `math`, `statistics`), with no NumPy, so every step is visible in the code.
 
@@ -18,7 +19,7 @@ You need Python 3.6 or newer and `matplotlib`:
 pip install matplotlib
 ```
 
-All three scripts import `matplotlib`, so the pricing script needs it too, even though its chart is commented out.
+`Option_Pricing_Exotic.py` needs it too, even though its chart is commented out. Only `Option_pricing_Heston.py` runs without it.
 
 ## How to run
 
@@ -26,9 +27,10 @@ All three scripts import `matplotlib`, so the pricing script needs it too, even 
 python BM_Simulation.py
 python Option_Pricing_Exotic.py
 python Heston_Model.py
+python Option_pricing_Heston.py
 ```
 
-The first opens a chart window. The second prints six prices and takes roughly 15 seconds, because it simulates 40,000 full price paths. The third opens a chart window.
+The first opens a chart window. The second prints six prices and takes roughly 15 seconds, because it simulates 40,000 full price paths. The third opens a chart window. The fourth prints two prices from 20,000 full paths and also takes roughly 15 seconds.
 
 ---
 
@@ -347,6 +349,60 @@ To answer that, both were compared with a much finer simulation (8,000 steps, 60
 | 500 | 0.49 | 0.47 |
 
 Method 2 is slightly better, by about 5%. Using more steps helps far more than changing the method. A likely reason is that both methods simulate the variance in almost the same way and differ only in the price step.
+
+---
+
+## 5. `Option_pricing_Heston.py`
+
+### Idea
+
+This file combines the two previous ideas: the Monte Carlo pricing from section 2 and the Heston price paths from section 4. The payoff and the discounting stay the same. Only the way the stock price is simulated changes.
+
+$$
+\text{Call} \approx e^{-rT} \cdot \frac{1}{M} \sum_{m=1}^{M} \max\left( S_T^{(m)} - K, 0 \right), \qquad \text{Put} \approx e^{-rT} \cdot \frac{1}{M} \sum_{m=1}^{M} \max\left( K - S_T^{(m)}, 0 \right)
+$$
+
+In section 2 a European option needed only one random number per simulation, because $S_T$ had a direct formula. Under the Heston model there is no such simple formula, so the script simulates the full path of 500 steps even though only the final price is used.
+
+### Functions
+
+**`trajectories_heston_fulleuler(S_0, v_0, r, theta, kappa, rho, sigma_2, T, N=500)`** simulates one path with method 2 from section 4 (full truncation and trapezoidal rule). The formulas are the same, but here the function draws its own random numbers. It returns `(S, v, t_grid)`.
+
+**`european(K, S_0, v_0, r, theta, kappa, rho, sigma_2, T, type='call', M=10000)`** returns the price of a European call or put. The name is the same as in section 2, but the arguments are different.
+
+### Parameters
+
+The Heston parameters have the same meaning and the same values as in section 4. The new ones are:
+
+| Name | Meaning | Value in the script |
+|---|---|---|
+| `K` | Strike price | 100 (call), 80 (put) |
+| `type` | `'call'` or `'put'` | |
+| `M` | Number of simulations | 10,000 |
+
+### Results
+
+Output with seed 123 (Python 3.13):
+
+```text
+European Call Option price: 12.4974
+European Put Option price: 3.3933
+```
+
+Compared with reference prices, which were calculated separately and are not part of the script:
+
+| Option | Script | Exact Heston price | Typical random error (1 standard error) | Black-Scholes price with constant 30% volatility |
+|---|---|---|---|---|
+| Call, $K = 100$ | 12.4974 | 12.2513 | 0.17 | 12.8216 |
+| Put, $K = 80$ | 3.3933 | 3.5969 | 0.09 | 3.1140 |
+
+The exact Heston price comes from the model's semi-analytic formula, which needs one numerical integral instead of a simulation.
+
+The call is 1.4 standard errors from the exact price and the put 2.3. The put is a fairly unlucky draw, not a mistake in the method: with 400,000 paths the same scheme gives 12.23 and 3.60. A larger `M` brings the script closer to these values.
+
+### What random volatility changes
+
+The last column uses the same 30% volatility, but keeps it constant. Compared with it, the exact Heston price of the put with strike 80 is higher, and that of the call with strike 100 is lower. With $\rho < 0$, volatility tends to rise when the price falls, so large drops are more likely and protection against them costs more.
 
 ---
 
